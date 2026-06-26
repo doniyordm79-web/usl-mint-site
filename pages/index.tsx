@@ -1,78 +1,76 @@
-import Image from "next/image";
-import { Geist, Geist_Mono } from "next/font/google";
+import { useState } from "react";
+import { ConnectionProvider, WalletProvider, useWallet } from "@solana/wallet-adapter-react";
+import { WalletModalProvider, WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
+import { mplCandyMachine, mintV2, fetchCandyMachine, fetchCandyGuard } from "@metaplex-foundation/mpl-candy-machine";
+import { walletAdapterIdentity } from "@metaplex-foundation/umi-signer-wallet-adapters";
+import { publicKey, generateSigner, transactionBuilder } from "@metaplex-foundation/umi";
+import { setComputeUnitLimit } from "@metaplex-foundation/mpl-toolbox";
+import "@solana/wallet-adapter-react-ui/styles.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+const CANDY_MACHINE_ID = "tYPWfiD3Y6wStJXG9NrZFMThi1pNECvgZvUMENUsnXt";
+const RPC_URL = "https://solana-rpc.publicnode.com";
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+function MintButton() {
+  const wallet = useWallet();
+  const [minting, setMinting] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const mint = async () => {
+    if (!wallet.publicKey) return;
+    setMinting(true);
+    setMessage("");
+    try {
+      const umi = createUmi(RPC_URL).use(mplCandyMachine());
+      umi.use(walletAdapterIdentity(wallet));
+      const cm = await fetchCandyMachine(umi, publicKey(CANDY_MACHINE_ID));
+      const cg = await fetchCandyGuard(umi, cm.mintAuthority);
+      const nftMint = generateSigner(umi);
+      await transactionBuilder()
+        .add(setComputeUnitLimit(umi, { units: 800_000 }))
+        .add(mintV2(umi, {
+          candyMachine: cm.publicKey,
+          nftMint,
+          collectionMint: cm.collectionMint,
+          collectionUpdateAuthority: cm.authority,
+          candyGuard: cg.publicKey,
+        }))
+        .sendAndConfirm(umi);
+      setMessage("Muvaffaqiyatli mint qilindi!");
+    } catch (e: any) {
+      setMessage("Xato: " + e.message);
+    }
+    setMinting(false);
+  };
+
+  return (
+    <div style={{ textAlign: "center", marginTop: 40 }}>
+      <WalletMultiButton />
+      <br /><br />
+      <button
+        onClick={mint}
+        disabled={!wallet.publicKey || minting}
+        style={{ padding: "12px 32px", fontSize: 18, cursor: "pointer", background: "#9945FF", color: "white", border: "none", borderRadius: 8 }}
+      >
+        {minting ? "Minting..." : "Mint USL — 0.2 SOL"}
+      </button>
+      {message && <p style={{ marginTop: 20, color: message.includes("Xato") ? "red" : "green" }}>{message}</p>}
+    </div>
+  );
+}
 
 export default function Home() {
   return (
-    <div
-      className={`${geistSans.className} ${geistMono.className} flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black`}
-    >
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the index.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs/pages/getting-started?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <ConnectionProvider endpoint={RPC_URL}>
+      <WalletProvider wallets={[]} autoConnect>
+        <WalletModalProvider>
+          <div style={{ minHeight: "100vh", background: "#1a1a2e", color: "white", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+            <h1 style={{ fontSize: 36, marginBottom: 8 }}>🎭 Uzbek Street Legends</h1>
+            <p style={{ color: "#aaa", marginBottom: 32 }}>500 ta unikal pixel art NFT — Solana</p>
+            <MintButton />
+          </div>
+        </WalletModalProvider>
+      </WalletProvider>
+    </ConnectionProvider>
   );
 }
